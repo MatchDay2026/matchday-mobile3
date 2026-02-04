@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Matchday Mobile Football</title>
+
+<style>
+body{
+  margin:0;
+  background:#0b6623;
+  touch-action:none;
+  font-family:Arial;
+}
+canvas{
+  display:block;
+  margin:auto;
+  background:#1e8f3f;
+}
+
+/* UI */
+#scoreBox{
+  position:fixed;
+  top:10px; left:10px;
+  color:white;
+  font-size:18px;
+}
+
+/* JOYSTICK */
+#joystick{
+  position:fixed;
+  bottom:30px; left:30px;
+  width:120px; height:120px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.15);
+}
+#stick{
+  position:absolute;
+  width:60px; height:60px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.4);
+  left:30px; top:30px;
+}
+
+/* ACTION BUTTONS */
+#buttons{
+  position:fixed;
+  bottom:20px; right:20px;
+  display:grid;
+  grid-template-columns:repeat(2,70px);
+  gap:10px;
+}
+.btn{
+  width:70px; height:70px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.2);
+  color:white;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:12px;
+  text-align:center;
+  user-select:none;
+}
+.btn:active{
+  background:rgba(255,255,255,0.5);
+}
+</style>
+</head>
+<body>
+
+<div id="scoreBox">SKOR: <span id="score">0</span></div>
+
+<div id="joystick"><div id="stick"></div></div>
+
+<div id="buttons">
+  <div class="btn" id="pass">PAS</div>
+  <div class="btn" id="shoot">ŞUT</div>
+  <div class="btn" id="through">ARA<br>PAS</div>
+  <div class="btn" id="sprint">DEPAR</div>
+  <div class="btn" id="slide">KAYMA</div>
+  <div class="btn" id="clear">UZAK</div>
+</div>
+
+<canvas id="game" width="360" height="640"></canvas>
+
+<script>
+/* CANVAS */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+/* GAME STATE */
+let score = 0;
+document.getElementById("score").innerText = score;
+
+const player = { x:180, y:460, r:14, speed:3 };
+const ball = { x:180, y:360, r:7, vx:0, vy:0 };
+const keeper = { x:180, y:80, w:90, h:10 };
+
+let sprinting = false;
+
+/* JOYSTICK */
+const joystick = document.getElementById("joystick");
+const stick = document.getElementById("stick");
+let joy = { x:0, y:0 };
+
+joystick.addEventListener("touchmove", e=>{
+  const r = joystick.getBoundingClientRect();
+  const t = e.touches[0];
+  let dx = t.clientX - r.left - 60;
+  let dy = t.clientY - r.top - 60;
+  const d = Math.hypot(dx,dy);
+  if(d>40){ dx*=40/d; dy*=40/d; }
+  joy.x = dx/40;
+  joy.y = dy/40;
+  stick.style.left = 30 + dx + "px";
+  stick.style.top  = 30 + dy + "px";
+});
+joystick.addEventListener("touchend", ()=>{
+  joy.x=joy.y=0;
+  stick.style.left="30px";
+  stick.style.top="30px";
+});
+
+/* ACTIONS */
+document.getElementById("pass").ontouchstart = ()=> kick(0.3);
+document.getElementById("through").ontouchstart = ()=> kick(0.5);
+document.getElementById("shoot").ontouchstart = ()=> kick(1);
+document.getElementById("clear").ontouchstart = ()=> kick(1.2);
+
+document.getElementById("sprint").ontouchstart = ()=> sprinting=true;
+document.getElementById("sprint").ontouchend = ()=> sprinting=false;
+
+document.getElementById("slide").ontouchstart = ()=>{
+  player.r = 20;
+  setTimeout(()=>player.r=14,300);
+};
+
+/* KICK LOGIC */
+function kick(power){
+  const dx = ball.x - player.x;
+  const dy = ball.y - player.y;
+  if(Math.hypot(dx,dy) < player.r + ball.r + 4){
+    ball.vx = dx * power;
+    ball.vy = dy * power;
+  }
+}
+
+/* UPDATE */
+function update(){
+  const spd = sprinting ? 5 : 3;
+  player.x += joy.x * spd;
+  player.y += joy.y * spd;
+
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+  ball.vx *= 0.96;
+  ball.vy *= 0.96;
+
+  keeper.x += (ball.x - keeper.x) * 0.05;
+
+  // GOAL
+  if(ball.y < 15 && ball.x>110 && ball.x<250){
+    score++;
+    document.getElementById("score").innerText = score;
+    resetBall();
+  }
+
+  // SAVE
+  if(ball.y < keeper.y + keeper.h &&
+     ball.x > keeper.x-keeper.w/2 &&
+     ball.x < keeper.x+keeper.w/2){
+    ball.vy *= -1;
+  }
+}
+
+/* DRAW */
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillRect(110,0,140,8);
+
+  ctx.fillStyle="#2196f3";
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,player.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="#e53935";
+  ctx.fillRect(keeper.x-keeper.w/2,keeper.y,keeper.w,keeper.h);
+}
+
+/* RESET */
+function resetBall(){
+  ball.x=180; ball.y=360;
+  ball.vx=ball.vy=0;
+}
+
+/* LOOP */
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
